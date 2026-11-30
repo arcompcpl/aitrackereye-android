@@ -85,8 +85,8 @@ class CameraApi(
         val body: String
         try {
             c.newCall(Request.Builder().url(url).get().build()).execute().use { resp ->
-                checkStatus(resp.code)
                 body = resp.body?.string()?.trim().orEmpty()
+                checkStatus(resp.code, body)
             }
         } catch (e: SSLException) {
             throw CameraException("Błąd certyfikatu HTTPS.", e)
@@ -105,12 +105,15 @@ class CameraApi(
         return body
     }
 
-    private fun checkStatus(code: Int) {
+    private fun checkStatus(code: Int, body: String = "") {
+        // treść odpowiedzi kamery (np. "Error / Account locked") - do diagnozy
+        val detail = body.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.take(3)
+            .joinToString(" / ").take(120).let { if (it.isEmpty()) "" else " [HTTP $code: $it]" }
         when {
             code == 401 -> throw CameraException(AUTH_ERROR)
-            code == 403 -> throw CameraException("Brak uprawnień do tej funkcji.")
-            code == 404 -> throw CameraException("Funkcja niedostępna w tej kamerze.")
-            code >= 400 -> throw CameraException("Kamera odrzuciła polecenie (HTTP $code).")
+            code == 403 -> throw CameraException("Brak uprawnień do tej funkcji.$detail")
+            code == 404 -> throw CameraException("Funkcja niedostępna w tej kamerze.$detail")
+            code >= 400 -> throw CameraException("Kamera odrzuciła polecenie (HTTP $code).$detail")
         }
     }
 
