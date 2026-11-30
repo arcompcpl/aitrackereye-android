@@ -22,6 +22,8 @@ import java.time.LocalDateTime
 class FakeCamera : Dispatcher() {
     val store = linkedMapOf<String, String>()
     val log = mutableListOf<RecordedRequest>()
+    /** zapytania z błędnym podpisem Digest (= nieudane logowania z punktu widzenia kamery) */
+    var failedLogins = 0
     var failSet = false
     var time = "2026-11-22 17:52:49"
     private var findPos = 0
@@ -68,6 +70,7 @@ class FakeCamera : Dispatcher() {
 
     override fun dispatch(request: RecordedRequest): MockResponse {
         if (!authorized(request)) {
+            if (request.getHeader("Authorization") != null) failedLogins++
             return MockResponse().setResponseCode(401)
                 .addHeader("WWW-Authenticate", "Digest realm=\"$realm\", qop=\"auth\", nonce=\"$nonce\", opaque=\"op\"")
         }
@@ -196,6 +199,7 @@ class CameraApiTest {
             fail()
         } catch (e: CameraException) {
             assertTrue(e.message, e.message!!.startsWith("Zły login lub hasło."))
+            assertEquals("jedno kliknięcie Połącz = jedno nieudane logowanie", 1, cam.failedLogins)
         }
     }
 

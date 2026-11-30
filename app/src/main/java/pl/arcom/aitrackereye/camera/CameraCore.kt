@@ -15,6 +15,9 @@ open class CameraException(message: String, cause: Throwable? = null) : Exceptio
 /** Brak połączenia sieciowego z kamerą. */
 class ConnectionLostException(message: String, cause: Throwable? = null) : CameraException(message, cause)
 
+/** Kamera odrzuciła login/hasło - dalsze zapytania tylko zwiększałyby licznik nieudanych logowań. */
+class AuthException(message: String) : CameraException(message)
+
 class DownloadCancelledException : Exception("Pobieranie anulowane.")
 
 data class CameraAddress(
@@ -180,6 +183,8 @@ data class DigestChallenge(
     val qop: String?,
     val opaque: String?,
     val algorithm: String?,
+    /** stale=true: hasło dobre, tylko nonce wygasł */
+    val stale: Boolean = false,
 )
 
 private val PARAM_RE = Regex("""(\w+)\s*=\s*(?:"((?:[^"\\]|\\.)*)"|([^,\s]*))""")
@@ -193,7 +198,8 @@ fun parseDigestChallenge(headers: List<String>): DigestChallenge? {
             m.groupValues[1].lowercase() to (m.groups[2]?.value ?: m.groupValues[3])
         }
         val nonce = params["nonce"] ?: continue
-        return DigestChallenge(params["realm"] ?: "", nonce, params["qop"], params["opaque"], params["algorithm"])
+        return DigestChallenge(params["realm"] ?: "", nonce, params["qop"], params["opaque"], params["algorithm"],
+            params["stale"]?.lowercase() == "true")
     }
     return null
 }

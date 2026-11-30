@@ -12,8 +12,8 @@ android {
         applicationId = "pl.arcom.aitrackereye"
         minSdk = 24
         targetSdk = 35
-        versionCode = 43
-        versionName = "0.4.1-dev3"
+        versionCode = 44
+        versionName = "0.4.1-dev4"
     }
 
     signingConfigs {

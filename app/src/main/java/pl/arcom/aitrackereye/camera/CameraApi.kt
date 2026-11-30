@@ -31,6 +31,13 @@ class DigestInterceptor(private val user: String, private val password: String) 
         if (first.code != 401) return first
         val headers = first.headers("WWW-Authenticate")
         val ch = parseDigestChallenge(headers)
+        // Odrzucono nasz podpis przy aktualnym nonce (nie "stale") = złe hasło.
+        // Nie ponawiamy - każda próba to dla kamery kolejne nieudane logowanie (blokada konta).
+        val previous = challenge
+        if (ch != null && previous != null &&
+            ch.nonce == previous.nonce && !ch.stale && !basic) {
+            return first
+        }
         if (ch != null) {
             first.close()
             challenge = ch
@@ -110,7 +117,7 @@ class CameraApi(
         val detail = body.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.take(3)
             .joinToString(" / ").take(120).let { if (it.isEmpty()) "" else " [HTTP $code: $it]" }
         when {
-            code == 401 -> throw CameraException(AUTH_ERROR)
+            code == 401 -> throw AuthException(AUTH_ERROR)
             code == 403 -> throw CameraException("Brak uprawnień do tej funkcji.$detail")
             code == 404 -> throw CameraException("Funkcja niedostępna w tej kamerze.$detail")
             code >= 400 -> throw CameraException("Kamera odrzuciła polecenie (HTTP $code).$detail")
@@ -287,6 +294,8 @@ class CameraApi(
                 snap.config[section] = getConfig(section)
             } catch (e: ConnectionLostException) {
                 throw e
+            } catch (e: AuthException) {
+                throw e    // zły login/hasło: przerywamy od razu, bez kolejnych prób
             } catch (e: CameraException) {
                 snap.errors[section] = e.message ?: ""
             }
@@ -323,6 +332,11 @@ class CameraApi(
             if (main.isNotEmpty() && main.all { it == AUTH_ERROR }) {
                 return CameraException("$AUTH_ERROR\nPo kilku błędnych próbach kamera może czasowo zablokować konto " +
                     "(zwykle na 5-30 min).")
+            }
+            if (main.isNotEmpty() && main.all { it.startsWith("Brak uprawnień") }) {
+                return CameraException("Kamera czasowo zablokowała dostęp – zwykle po kilku nieudanych logowaniach.\n" +
+                    "Odczekaj kilka minut (zwykle 5-30) lub zrestartuj kamerę i połącz się raz, z poprawnym hasłem.\n" +
+                    main.first())
             }
             val details = errors.filterKeys { it in MAIN_SECTIONS }.entries.joinToString("\n") { "• ${it.key}: ${it.value}" }
             return CameraException("Kamera nie udostępnia ustawień przez CGI." + if (details.isNotEmpty()) "\n$details" else "")
